@@ -1,0 +1,1 @@
+ALTER TABLE "tables" ADD COLUMN "record_rule" JSONB NOT NULL DEFAULT '{}';

@@ -1,0 +1,528 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                       String                @id @default(cuid())
+  email                    String                @unique
+  passwordHash             String                @map("password_hash")
+  name                     String
+  avatarUrl                String?               @map("avatar_url")
+  createdAt                DateTime              @default(now()) @map("created_at")
+  updatedAt                DateTime              @updatedAt @map("updated_at")
+  memberships              WorkspaceMember[]
+  ownedWorkspaces          Workspace[]           @relation("WorkspaceOwner")
+  bases                    Base[]                @relation("BaseCreator")
+  tables                   DataTable[]           @relation("TableCreator")
+  fields                   Field[]               @relation("FieldCreator")
+  recordsCreated           DataRecord[]          @relation("RecordCreator")
+  recordsUpdated           DataRecord[]          @relation("RecordUpdater")
+  views                    View[]                @relation("ViewCreator")
+  uploads                  FileObject[]          @relation("FileUploader")
+  activities               Activity[]            @relation("ActivityActor")
+  permissionAuditLogs      PermissionAuditLog[]  @relation("PermissionAuditActor")
+  comments                 Comment[]             @relation("CommentAuthor")
+  automations              AutomationRule[]      @relation("AutomationCreator")
+  notifications            Notification[]        @relation("NotificationRecipient")
+  notificationsSent        Notification[]        @relation("NotificationActor")
+  formShares               FormShare[]           @relation("FormShareCreator")
+  apps                     BusinessApp[]         @relation("AppCreator")
+  appPages                 AppPage[]             @relation("AppPageCreator")
+  appMemberships           AppMember[]
+  tableMemberships         TableMember[]
+  workspaceInvitesSent     WorkspaceInvitation[] @relation("WorkspaceInvitationInviter")
+  workspaceInvitesAccepted WorkspaceInvitation[] @relation("WorkspaceInvitationAcceptedBy")
+
+  @@map("users")
+}
+
+model Workspace {
+  id                  String                @id @default(cuid())
+  name                String
+  icon                String?
+  ownerId             String                @map("owner_id")
+  owner               User                  @relation("WorkspaceOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  members             WorkspaceMember[]
+  bases               Base[]
+  apps                BusinessApp[]
+  files               FileObject[]
+  activities          Activity[]
+  permissionAuditLogs PermissionAuditLog[]
+  notifications       Notification[]
+  invitations         WorkspaceInvitation[]
+  createdAt           DateTime              @default(now()) @map("created_at")
+  updatedAt           DateTime              @updatedAt @map("updated_at")
+  deletedAt           DateTime?             @map("deleted_at")
+
+  @@index([ownerId])
+  @@map("workspaces")
+}
+
+model WorkspaceMember {
+  id          String    @id @default(cuid())
+  workspaceId String    @map("workspace_id")
+  userId      String    @map("user_id")
+  role        String
+  createdAt   DateTime  @default(now()) @map("created_at")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+  @@map("workspace_members")
+}
+
+model WorkspaceInvitation {
+  id           String    @id @default(cuid())
+  workspaceId  String    @map("workspace_id")
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  email        String
+  role         String
+  status       String    @default("pending")
+  invitedById  String    @map("invited_by")
+  invitedBy    User      @relation("WorkspaceInvitationInviter", fields: [invitedById], references: [id], onDelete: Restrict)
+  acceptedById String?   @map("accepted_by")
+  acceptedBy   User?     @relation("WorkspaceInvitationAcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
+  acceptedAt   DateTime? @map("accepted_at")
+  cancelledAt  DateTime? @map("cancelled_at")
+  expiresAt    DateTime? @map("expires_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@index([workspaceId, status])
+  @@index([email])
+  @@index([invitedById])
+  @@index([acceptedById])
+  @@map("workspace_invitations")
+}
+
+model Base {
+  id          String        @id @default(cuid())
+  workspaceId String        @map("workspace_id")
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name        String
+  icon        String?
+  color       String?
+  sortOrder   Int           @default(1000) @map("order")
+  createdById String        @map("created_by")
+  createdBy   User          @relation("BaseCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  tables      DataTable[]
+  apps        BusinessApp[]
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+  deletedAt   DateTime?     @map("deleted_at")
+
+  @@index([workspaceId])
+  @@index([createdById])
+  @@map("bases")
+}
+
+model BusinessApp {
+  id              String      @id @default(cuid())
+  workspaceId     String      @map("workspace_id")
+  workspace       Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  baseId          String?     @map("base_id")
+  base            Base?       @relation(fields: [baseId], references: [id], onDelete: SetNull)
+  name            String
+  icon            String?
+  color           String?
+  description     String?
+  visibility      String      @default("workspace")
+  dashboardPolicy String      @default("members") @map("dashboard_policy")
+  pageCopyPolicy  String      @default("managers") @map("page_copy_policy")
+  sortOrder       Int         @default(1000) @map("order")
+  createdById     String      @map("created_by")
+  createdBy       User        @relation("AppCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  members         AppMember[]
+  pages           AppPage[]
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+  deletedAt       DateTime?   @map("deleted_at")
+
+  @@index([workspaceId])
+  @@index([baseId])
+  @@index([createdById])
+  @@map("apps")
+}
+
+model AppMember {
+  id        String      @id @default(cuid())
+  appId     String      @map("app_id")
+  app       BusinessApp @relation(fields: [appId], references: [id], onDelete: Cascade)
+  userId    String      @map("user_id")
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      String
+  createdAt DateTime    @default(now()) @map("created_at")
+  updatedAt DateTime    @updatedAt @map("updated_at")
+
+  @@unique([appId, userId])
+  @@index([userId])
+  @@map("app_members")
+}
+
+model AppPage {
+  id          String         @id @default(cuid())
+  appId       String         @map("app_id")
+  app         BusinessApp    @relation(fields: [appId], references: [id], onDelete: Cascade)
+  name        String
+  icon        String?
+  sortOrder   Int            @default(1000) @map("order")
+  createdById String         @map("created_by")
+  createdBy   User           @relation("AppPageCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  blocks      AppPageBlock[]
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+  deletedAt   DateTime?      @map("deleted_at")
+
+  @@index([appId])
+  @@index([createdById])
+  @@map("app_pages")
+}
+
+model AppPageBlock {
+  id        String   @id @default(cuid())
+  pageId    String   @map("page_id")
+  page      AppPage  @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  type      String
+  title     String?
+  config    Json     @default("{}")
+  sortOrder Int      @default(1000) @map("order")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([pageId])
+  @@map("app_page_blocks")
+}
+
+model DataTable {
+  id                  String               @id @default(cuid())
+  baseId              String               @map("base_id")
+  base                Base                 @relation(fields: [baseId], references: [id], onDelete: Cascade)
+  name                String
+  icon                String?
+  description         String?
+  visibility          String               @default("workspace")
+  recordScope         String               @default("workspace") @map("record_scope")
+  recordOwnerFieldId  String?              @map("record_owner_field_id")
+  recordRule          Json                 @default("{}") @map("record_rule")
+  recordRoleRules     Json                 @default("{}") @map("record_role_rules")
+  importPolicy        String               @default("members") @map("import_policy")
+  exportPolicy        String               @default("members") @map("export_policy")
+  downloadPolicy      String               @default("members") @map("download_policy")
+  deletePolicy        String               @default("members") @map("delete_policy")
+  copyPolicy          String               @default("managers") @map("copy_policy")
+  automationPolicy    String               @default("managers") @map("automation_policy")
+  sharePolicy         String               @default("managers") @map("share_policy")
+  sortOrder           Int                  @default(1000) @map("order")
+  createdById         String               @map("created_by")
+  createdBy           User                 @relation("TableCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  members             TableMember[]
+  fields              Field[]
+  records             DataRecord[]
+  views               View[]
+  activities          Activity[]
+  permissionAuditLogs PermissionAuditLog[]
+  automations         AutomationRule[]
+  notifications       Notification[]
+  formShares          FormShare[]
+  createdAt           DateTime             @default(now()) @map("created_at")
+  updatedAt           DateTime             @updatedAt @map("updated_at")
+  deletedAt           DateTime?            @map("deleted_at")
+
+  @@index([baseId])
+  @@index([createdById])
+  @@map("tables")
+}
+
+model TableMember {
+  id        String    @id @default(cuid())
+  tableId   String    @map("table_id")
+  table     DataTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  userId    String    @map("user_id")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      String
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  @@unique([tableId, userId])
+  @@index([userId])
+  @@map("table_members")
+}
+
+model Field {
+  id           String            @id @default(cuid())
+  tableId      String            @map("table_id")
+  table        DataTable         @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  name         String
+  type         String
+  visibility   String            @default("workspace")
+  config       Json              @default("{}")
+  isPrimary    Boolean           @default(false) @map("is_primary")
+  isRequired   Boolean           @default(false) @map("is_required")
+  sortOrder    Int               @default(1000) @map("order")
+  createdById  String            @map("created_by")
+  createdBy    User              @relation("FieldCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  rolePolicies FieldRolePolicy[]
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+  deletedAt    DateTime?         @map("deleted_at")
+
+  @@index([tableId])
+  @@map("fields")
+}
+
+model FieldRolePolicy {
+  id        String   @id @default(cuid())
+  fieldId   String   @map("field_id")
+  field     Field    @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  role      String
+  canRead   Boolean  @default(true) @map("can_read")
+  canUpdate Boolean  @default(false) @map("can_update")
+  canManage Boolean  @default(false) @map("can_manage")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([fieldId, role])
+  @@index([fieldId])
+  @@map("field_role_policies")
+}
+
+model DataRecord {
+  id          String    @id @default(cuid())
+  tableId     String    @map("table_id")
+  table       DataTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  values      Json      @default("{}")
+  version     Int       @default(1)
+  createdById String    @map("created_by")
+  createdBy   User      @relation("RecordCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedById String    @map("updated_by")
+  updatedBy   User      @relation("RecordUpdater", fields: [updatedById], references: [id], onDelete: Restrict)
+  comments    Comment[]
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  @@index([tableId])
+  @@index([createdAt])
+  @@index([updatedAt])
+  @@map("records")
+}
+
+model Comment {
+  id        String     @id @default(cuid())
+  recordId  String     @map("record_id")
+  record    DataRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  authorId  String     @map("author_id")
+  author    User       @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  body      String
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+  deletedAt DateTime?  @map("deleted_at")
+
+  @@index([recordId])
+  @@index([authorId])
+  @@map("comments")
+}
+
+model View {
+  id          String      @id @default(cuid())
+  tableId     String      @map("table_id")
+  table       DataTable   @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  name        String
+  type        String
+  visibility  String      @default("workspace")
+  config      Json        @default("{}")
+  sortOrder   Int         @default(1000) @map("order")
+  createdById String      @map("created_by")
+  createdBy   User        @relation("ViewCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  formShares  FormShare[]
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+  deletedAt   DateTime?   @map("deleted_at")
+
+  @@index([tableId])
+  @@map("views")
+}
+
+model FileObject {
+  id            String    @id @default(cuid())
+  workspaceId   String    @map("workspace_id")
+  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  uploaderId    String    @map("uploader_id")
+  uploader      User      @relation("FileUploader", fields: [uploaderId], references: [id], onDelete: Restrict)
+  filename      String
+  mimeType      String    @map("mime_type")
+  size          BigInt
+  storageDriver String    @map("storage_driver")
+  storageKey    String    @map("storage_key")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  deletedAt     DateTime? @map("deleted_at")
+
+  @@index([workspaceId])
+  @@map("files")
+}
+
+model Activity {
+  id          String     @id @default(cuid())
+  workspaceId String     @map("workspace_id")
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  tableId     String?    @map("table_id")
+  table       DataTable? @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  recordId    String?    @map("record_id")
+  actorId     String     @map("actor_id")
+  actor       User       @relation("ActivityActor", fields: [actorId], references: [id], onDelete: Restrict)
+  action      String
+  payload     Json       @default("{}")
+  createdAt   DateTime   @default(now()) @map("created_at")
+
+  @@index([workspaceId])
+  @@index([tableId])
+  @@index([recordId])
+  @@map("activities")
+}
+
+model PermissionAuditLog {
+  id           String     @id @default(cuid())
+  workspaceId  String     @map("workspace_id")
+  workspace    Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  tableId      String?    @map("table_id")
+  table        DataTable? @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  recordId     String?    @map("record_id")
+  actorId      String     @map("actor_id")
+  actor        User       @relation("PermissionAuditActor", fields: [actorId], references: [id], onDelete: Restrict)
+  action       String
+  resourceType String     @map("resource_type")
+  resourceId   String?    @map("resource_id")
+  payload      Json       @default("{}")
+  before       Json?
+  after        Json?
+  createdAt    DateTime   @default(now()) @map("created_at")
+
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, action])
+  @@index([actorId])
+  @@index([tableId])
+  @@index([resourceType, resourceId])
+  @@map("permission_audit_logs")
+}
+
+model AutomationRule {
+  id          String          @id @default(cuid())
+  tableId     String          @map("table_id")
+  table       DataTable       @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  name        String
+  trigger     String
+  conditions  Json            @default("{}")
+  actions     Json            @default("[]")
+  enabled     Boolean         @default(true)
+  createdById String          @map("created_by")
+  createdBy   User            @relation("AutomationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  runs        AutomationRun[]
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+  deletedAt   DateTime?       @map("deleted_at")
+
+  @@index([tableId])
+  @@index([createdById])
+  @@map("automation_rules")
+}
+
+model AutomationRun {
+  id        String         @id @default(cuid())
+  ruleId    String         @map("rule_id")
+  rule      AutomationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  recordId  String?        @map("record_id")
+  status    String
+  error     String?
+  result    Json           @default("{}")
+  createdAt DateTime       @default(now()) @map("created_at")
+
+  @@index([ruleId])
+  @@index([recordId])
+  @@map("automation_runs")
+}
+
+model Notification {
+  id          String     @id @default(cuid())
+  userId      String     @map("user_id")
+  user        User       @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  actorId     String?    @map("actor_id")
+  actor       User?      @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  workspaceId String?    @map("workspace_id")
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  tableId     String?    @map("table_id")
+  table       DataTable? @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  recordId    String?    @map("record_id")
+  type        String
+  title       String
+  body        String?
+  payload     Json       @default("{}")
+  readAt      DateTime?  @map("read_at")
+  createdAt   DateTime   @default(now()) @map("created_at")
+
+  @@index([userId, readAt])
+  @@index([workspaceId])
+  @@index([tableId])
+  @@index([recordId])
+  @@map("notifications")
+}
+
+model FormShare {
+  id          String    @id @default(cuid())
+  token       String    @unique
+  tableId     String    @map("table_id")
+  table       DataTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  viewId      String    @unique @map("view_id")
+  view        View      @relation(fields: [viewId], references: [id], onDelete: Cascade)
+  enabled     Boolean   @default(true)
+  title       String?
+  description String?
+  submitLabel String?   @map("submit_label")
+  createdById String    @map("created_by")
+  createdBy   User      @relation("FormShareCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  @@index([tableId])
+  @@index([createdById])
+  @@map("form_shares")
+}
+
+model Job {
+  id          String    @id @default(cuid())
+  name        String
+  payload     Json      @default("{}")
+  status      String
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(1) @map("max_attempts")
+  scheduledAt DateTime  @default(now()) @map("scheduled_at")
+  startedAt   DateTime? @map("started_at")
+  completedAt DateTime? @map("completed_at")
+  failedAt    DateTime? @map("failed_at")
+  error       String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  logs        JobLog[]
+
+  @@index([status, scheduledAt])
+  @@map("jobs")
+}
+
+model JobLog {
+  id        String   @id @default(cuid())
+  jobId     String   @map("job_id")
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  level     String
+  message   String
+  payload   Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([jobId])
+  @@map("job_logs")
+}
